@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/* Design tokens. Every colour used by the pages is named here. */
+@theme {
+  --color-page: #f4f6f7;
+  --color-surface: #ffffff;
+  --color-line: #dbe2e6;
+  --color-ink: #17262f;
+  --color-muted: #566872;
+
+  --color-brand: #0f6e75; /* teal: main buttons, active page */
+  --color-brand-dark: #0a565c;
+  --color-brand-soft: #e6f1f1;
+  --color-link: #1b5e8c; /* blue: links and chart bars */
+
+  --color-good: #1d7a46;
+  --color-warn: #9a5b00;
+  --color-bad: #b3261e;
+  --color-bad-soft: #fcefee;
+
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink text-sm antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-link);
+    outline-offset: 1px;
+  }
+}
+
+@layer components {
+  .button {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded border border-line bg-surface px-3 font-medium whitespace-nowrap hover:bg-page disabled:opacity-60;
+  }
+  .button-primary {
+    @apply border-brand bg-brand text-white hover:bg-brand-dark;
+  }
+  .button-danger {
+    @apply border-bad bg-bad text-white hover:bg-bad/90;
+  }
+  .icon-button {
+    @apply inline-flex size-8 items-center justify-center rounded text-muted hover:bg-page hover:text-ink;
+  }
+  .input {
+    @apply h-9 w-full rounded border border-[#b9c5cc] bg-surface px-2.5 text-ink placeholder:text-muted disabled:bg-page disabled:text-muted;
+  }
+  textarea.input {
+    @apply h-auto py-2;
+  }
+  .panel {
+    @apply rounded border border-line bg-surface;
+  }
+  .panel-title {
+    @apply text-[15px] font-semibold;
+  }
+  .text-link {
+    @apply font-medium text-link hover:underline;
+  }
+}
