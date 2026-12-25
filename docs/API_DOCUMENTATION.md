@@ -1,6 +1,6 @@
 # API documentation
 
-The interactive version is at http://localhost:8000/docs while the backend is running.
+Use Postman or the website to try these endpoints while the backend is running.
 
 ## Basics
 

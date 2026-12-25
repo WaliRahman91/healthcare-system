@@ -6,7 +6,7 @@
 // WARNING: this script drops and recreates the four collections.
 //
 // patient_id and doctor_id hold the UUIDs of rows in PostgreSQL. MongoDB
-// cannot enforce that link, so the FastAPI backend checks it on each write.
+// cannot enforce that link, so the backend checks it on each write.
 //
 // Each validator lists only the fields every document must have. Any other
 // field is still allowed, which keeps the documents flexible.

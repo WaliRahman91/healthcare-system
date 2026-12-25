@@ -75,16 +75,16 @@ CREATE UNIQUE INDEX uq_appointments_doctor_slot
 
 It prevents a double booking, and it ignores cancelled appointments so that their time can be used again. It compares only the start time. An appointment at 09:00 and one at 09:15 are both accepted, even if the first takes 30 minutes.
 
-### CRUD in SQL and in the backend
+### CRUD in SQL
 
-| Operation | SQL | SQLAlchemy in the backend |
-|---|---|---|
-| Create | `INSERT INTO patients (...) VALUES (...)` | `db.add(Patient(...))` then `db.commit()` |
-| Read | `SELECT ... WHERE patient_id = ...` | `db.get(Patient, patient_id)` |
-| Update | `UPDATE patients SET phone = ...` | `patient.phone = ...` then `db.commit()` |
-| Delete | `DELETE FROM patients WHERE ...` | `db.delete(patient)` then `db.commit()` |
+| Operation | SQL |
+|---|---|
+| Create | `INSERT INTO patients (...) VALUES (...) RETURNING *` |
+| Read | `SELECT ... FROM patients WHERE patient_id = ...` |
+| Update | `UPDATE patients SET phone = ... WHERE patient_id = ...` |
+| Delete | `DELETE FROM patients WHERE patient_id = ...` |
 
-SQLAlchemy writes the SQL and sends values separately from it. This prevents SQL injection. The reports in `analytics_service.py` use SQL that is written out in full.
+The backend sends exactly this SQL. The library `pg` only delivers it to PostgreSQL. In the code a value is written as `$1`, and it travels separately from the SQL. This prevents SQL injection. All queries with example values are in `database/sql/website_queries.sql`.
 
 ### A JOIN, step by step
 
@@ -148,13 +148,15 @@ In SQL, `affected_joint` would need a column that is empty for almost every othe
 
 ### Operations
 
-| Operation | In the backend (PyMongo) | In MongoDB Shell |
-|---|---|---|
-| Create | `insert_one(document)` | `insertOne(document)` |
-| Read one | `find_one({"_id": id})` | `findOne({_id: id})` |
-| Read many | `find(filter).sort("visit_date", -1)` | `find(filter).sort({visit_date: -1})` |
-| Update | `update_one({"_id": id}, {"$set": changes})` | `updateOne(...)` |
-| Delete | `delete_one({"_id": id})` | `deleteOne(...)` |
+| Operation | Command |
+|---|---|
+| Create | `insertOne(document)` |
+| Read one | `findOne({ _id: id })` |
+| Read many | `find(filter).sort({ visit_date: -1 })` |
+| Update | `updateOne({ _id: id }, { $set: changes })` |
+| Delete | `deleteOne({ _id: id })`, `deleteMany(filter)` |
+
+The backend uses the same commands as MongoDB Shell. Mongoose only opens the connection. The project has no Mongoose schemas or models. All commands with example values are in `database/nosql/website_queries.js`.
 
 ### Aggregation
 
@@ -171,7 +173,7 @@ db.prescriptions.aggregate([
 
 ### Validation
 
-MongoDB is flexible, but not without rules. Each collection has a `$jsonSchema` validator with the fields that every document must have. A medical record without a diagnosis is refused. Other fields are allowed. The backend also checks each request with Pydantic before it reaches MongoDB.
+MongoDB is flexible, but not without rules. Each collection has a `$jsonSchema` validator with the fields that every document must have. A medical record without a diagnosis is refused. Other fields are allowed. The backend also checks each request before it reaches MongoDB.
 
 ## 3. Hybrid integration
 
@@ -184,50 +186,49 @@ PostgreSQL  patients.patient_id          a0000000-0000-4000-8000-000000000001
 MongoDB     medical_records.patient_id  "a0000000-0000-4000-8000-000000000001"
 ```
 
-This is **not a foreign key**. PostgreSQL cannot see MongoDB, and MongoDB cannot see PostgreSQL. The backend does the work that a foreign key would do. All of it is in `backend/services/hybrid_service.py`.
+This is **not a foreign key**. PostgreSQL cannot see MongoDB, and MongoDB cannot see PostgreSQL. The backend does the work that a foreign key would do. All of it is in `backend/services/hybrid_service.js`.
 
 ### The hybrid operations
 
 | Operation | PostgreSQL | MongoDB | Function |
 |---|---|---|---|
-| Full patient profile | Details, appointments, bills | Records, prescriptions, reports, activity | `get_full_profile` |
-| Check a reference | Do the patient and doctor exist? | Then write the document | `ensure_patient`, `ensure_doctor` |
-| List with names | Names for all ids in one query | Filtered and sorted documents | `find_documents`, `add_names` |
-| Search | Ids of patients whose name matches | Documents with these ids or a matching text | `find_documents` |
-| Access of a doctor | Patients with an appointment | Patients with a record by this doctor | `visible_patient_ids` |
-| Finish a visit | Set the appointment to COMPLETED | Insert the medical record | `create_medical_record` |
-| Delete a patient | Delete patient and appointments | Delete all documents of the patient | `delete_patient` |
-| Delete an appointment | Delete the row | Remove its id from medical records | `delete_appointment` |
-| Delete a doctor | Appointments block it | Documents block it | `delete_doctor` |
-| Doctor workload report | Count appointments | Count records and prescriptions | `get_doctor_workload` |
-| Diagnoses by age group | Calculate ages | Group diagnoses | `get_diagnoses_by_age` |
+| Full patient profile | Details, appointments, bills | Records, prescriptions, reports, activity | `getFullProfile` |
+| Check a reference | Do the patient and doctor exist? | Then write the document | `ensurePatient`, `ensureDoctor` |
+| List with names | Names for all ids in one query | Filtered and sorted documents | `documentFilter`, `addNames` |
+| Search | Ids of patients whose name matches | Documents with these ids or a matching text | `searchFilter` |
+| Access of a doctor | Patients with an appointment | Patients with a record by this doctor | `visiblePatientIds` |
+| Finish a visit | Set the appointment to COMPLETED | Insert the medical record | `createMedicalRecord` |
+| Delete a patient | Delete patient and appointments | Delete all documents of the patient | `deletePatient` |
+| Delete an appointment | Delete the row | Remove its id from medical records | `deleteAppointment` |
+| Delete a doctor | Appointments block it | Documents block it | `deleteDoctor` |
+| Doctor workload report | Count appointments | Count records and prescriptions | `getDoctorWorkload` |
+| Diagnoses by age group | Calculate ages | Group diagnoses | `getDiagnosesByAge` |
 
 ### Example: the full profile
 
-```python
-patient = ensure_patient(db, patient_id)                                       # PostgreSQL
-
-by_patient = {"patient_id": str(patient_id)}
-records = list(medical_records.find(by_patient).sort("visit_date", -1))        # MongoDB
-medicines = list(prescriptions.find(by_patient).sort("issued_at", -1))         # MongoDB
-reports = list(lab_reports.find(by_patient).sort("ordered_at", -1))            # MongoDB
-
-return {"patient": patient, "medical_records": records, ...}                   # one answer
+```sql
+SELECT * FROM patients WHERE patient_id = 'a0000000-0000-4000-8000-000000000001';
 ```
 
-This is a shortened version of `get_full_profile`.
+```js
+db.medical_records.find({ patient_id: "a0000000-0000-4000-8000-000000000001" }).sort({ visit_date: -1 })
+db.prescriptions.find({ patient_id: "a0000000-0000-4000-8000-000000000001" }).sort({ issued_at: -1 })
+db.lab_reports.find({ patient_id: "a0000000-0000-4000-8000-000000000001" }).sort({ ordered_at: -1 })
+```
+
+The backend sends these to the two databases and returns one answer. This is a shortened version of `getFullProfile`.
 
 ### Keeping both databases consistent
 
 A PostgreSQL transaction cannot include MongoDB. If one write works and the other fails, the databases would disagree. The backend reduces this risk in two ways.
 
-**Undoing the first write** (`create_medical_record`):
+**Undoing the first write** (`createMedicalRecord`):
 
 1. Insert the medical record in MongoDB.
 2. Set the appointment to COMPLETED in PostgreSQL.
 3. If step 2 fails, delete the document from step 1. This is called a *compensating action*.
 
-**Checking first, making it final last** (`delete_patient`):
+**Checking first, making it final last** (`deletePatient`):
 
 1. Send the DELETE to PostgreSQL, but do not commit yet. If the patient has invoices, PostgreSQL refuses and nothing has changed.
 2. Delete the documents in MongoDB.

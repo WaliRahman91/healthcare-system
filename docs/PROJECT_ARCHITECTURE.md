@@ -7,9 +7,9 @@ Browser: React website (port 5173)
         |
         |  HTTP requests with JSON and a login token (JWT)
         v
-FastAPI backend (port 8000)
+Node.js backend with Express (port 8000)
         |                              |
-        |  SQLAlchemy                  |  PyMongo
+        |  pg, plain SQL               |  mongoose, MongoDB commands
         v                              v
 PostgreSQL (port 5432)          MongoDB (port 27017)
 structured, related data        flexible medical documents
@@ -30,14 +30,12 @@ The browser never talks to a database directly. The backend is the only part tha
 
 | Folder | Content |
 |---|---|
-| `database/sql` | `schema.sql`, `sample_data.sql` and example queries |
-| `database/nosql` | `collections.js`, `sample_data.js` and example queries |
-| `backend/database` | One connection file for each database |
-| `backend/models` | One SQLAlchemy class for each SQL table |
-| `backend/schemas` | Pydantic classes that check requests and shape responses |
-| `backend/routes` | API endpoints, one file for each subject |
-| `backend/services` | `hybrid_service.py` joins both databases. `analytics_service.py` makes the reports. |
-| `backend/utils` | Password hashing, tokens and role checks |
+| `database/sql` | `schema.sql`, `sample_data.sql`, example queries and the queries of the website |
+| `database/nosql` | `collections.js`, `sample_data.js`, example queries and the commands of the website |
+| `backend/database` | One connection file for each database, and `query_log.js`, which prints the queries |
+| `backend/routes` | API endpoints with their SQL or MongoDB queries, one file for each subject |
+| `backend/services` | `hybrid_service.js` joins both databases. `billing_service.js` reads invoices with their balance. `analytics_service.js` makes the reports. |
+| `backend/utils` | Input checks, password hashing, tokens, role checks and error messages |
 | `backend/tests` | Automated tests against real test databases |
 | `frontend/src/pages` | One file for each page |
 | `frontend/src/components` | Parts used by several pages, and the forms |
@@ -47,21 +45,22 @@ The browser never talks to a database directly. The backend is the only part tha
 
 | File | Reason |
 |---|---|
-| `backend/config.py` | Reads all settings from `.env` in one place |
-| `backend/setup_database.py` | Creates both databases and the first administrator without a password in the code |
-| `backend/routes/billing.py`, `pages/Billing.jsx` | `invoices` and `payments` need a way to be used |
-| `backend/routes/patient_activity.py` | CRUD for the timeline: users can add, change and delete notes |
+| `backend/config.js` | Reads all settings from `.env` in one place |
+| `backend/setup_database.js` | Creates both databases and the first administrator without a password in the code |
+| `backend/routes/billing.js`, `pages/Billing.jsx` | `invoices` and `payments` need a way to be used |
+| `backend/routes/patient_activity.js` | CRUD for the timeline: users can add, change and delete notes |
 | `pages/Departments.jsx` | An administrator must be able to manage departments |
 | `pages/PatientProfile.jsx` | Shows the full hybrid profile |
 | `queries.sql`, `queries.js` | Examples for learning and for the viva |
+| `website_queries.sql`, `website_queries.js` | Every query of the website with example values, to run in pgAdmin and mongosh |
 
 ## What happens in one request
 
 Example: a doctor opens a patient.
 
 1. React sends `GET /api/patients/{id}/full-profile` with the token.
-2. `get_current_user` checks the token and loads the user from PostgreSQL.
-3. The route calls `get_full_profile` in `hybrid_service.py`.
+2. `requireUser` checks the token and loads the user from PostgreSQL.
+3. The route calls `getFullProfile` in `hybrid_service.js`.
 4. The service checks that this doctor may see this patient.
 5. It reads personal details and appointments from PostgreSQL.
 6. It reads records, prescriptions, laboratory reports and activity from MongoDB, using the same `patient_id`.
@@ -81,9 +80,9 @@ Example: a doctor opens a patient.
 
 | Rule | Where it is checked |
 |---|---|
-| Only an administrator may use an endpoint | `AdminUser` in `utils/dependencies.py`, otherwise error 403 |
-| A doctor sees only patients under their care | `visible_patient_ids` in `hybrid_service.py` |
-| A doctor changes only their own appointments, records and prescriptions | `ensure_own_doctor_id` in `hybrid_service.py` |
+| Only an administrator may use an endpoint | `requireAdmin` in `utils/auth.js`, otherwise error 403 |
+| A doctor sees only patients under their care | `visiblePatientIds` in `hybrid_service.js` |
+| A doctor changes only their own appointments, records and prescriptions | `ensureOwnDoctorId` in `hybrid_service.js` |
 | Pages and buttons that a role cannot use are hidden | `ProtectedRoute.jsx` and `Sidebar.jsx` |
 
 The last rule is only for convenience. Someone can change code in their own browser, so the backend checks every request itself.
@@ -101,7 +100,7 @@ The last rule is only for convenience. Someone can change code in their own brow
 
 **Logout** deletes the token in the browser. The token itself would stay valid until it expires. If an account must stop at once, an administrator deactivates the doctor: the backend reads the account from the database for every request.
 
-**The first administrator** is created by `setup_database.py`. It asks for the password in the terminal and stores only the hash.
+**The first administrator** is created by `setup_database.js`. It asks for the password in the terminal and stores only the hash.
 
 ## Errors
 

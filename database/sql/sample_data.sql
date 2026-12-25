@@ -5,7 +5,7 @@
 -- * The UUIDs are fixed so that sample_data.js (MongoDB) can refer to the
 --   same patients and doctors:  a... = patient, d... = doctor.
 -- * Dates are relative to today, so the dashboard always looks current.
--- * No passwords are stored here. setup_database.py asks for them.
+-- * No passwords are stored here. setup_database.js asks for them.
 -- =====================================================================
 
 INSERT INTO departments
